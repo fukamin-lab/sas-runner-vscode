@@ -1,0 +1,139 @@
+{
+  "name": "sas-runner-vscode",
+  "displayName": "SAS Runner",
+  "description": "Run SAS files and selections through a shared SASPy-based runner.",
+  "version": "0.3.0",
+  "publisher": "local-dev",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:sas"
+  ],
+  "main": "./src/extension.js",
+  "bin": {
+    "sas-runner": "./bin/sas-runner.js"
+  },
+  "scripts": {
+    "compile": "node scripts/check-js.js",
+    "test": "node scripts/test.js",
+    "package": "npx --yes @vscode/vsce package --allow-missing-repository",
+    "vscode:prepublish": "npm run compile",
+    "check": "npm run compile && npm test && node bin/sas-runner.js doctor --json"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "sas",
+        "aliases": [
+          "SAS",
+          "sas"
+        ],
+        "extensions": [
+          ".sas"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "sasRunner.runFile",
+        "title": "SAS Runner: Run Current File",
+        "category": "SAS Runner"
+      },
+      {
+        "command": "sasRunner.runSelection",
+        "title": "SAS Runner: Run Selection",
+        "category": "SAS Runner"
+      },
+      {
+        "command": "sasRunner.doctor",
+        "title": "SAS Runner: Check Setup",
+        "category": "SAS Runner"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "sasRunner.runSelection",
+          "when": "editorLangId == sas && editorHasSelection",
+          "group": "navigation@10"
+        },
+        {
+          "command": "sasRunner.runFile",
+          "when": "editorLangId == sas",
+          "group": "navigation@11"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "command": "sasRunner.runFile",
+          "when": "editorLangId == sas",
+          "group": "navigation@10"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SAS Runner",
+      "properties": {
+        "sasRunner.pythonPath": {
+          "type": "string",
+          "default": "python",
+          "description": "Python executable used to run the shared SAS runner."
+        },
+        "sasRunner.runnerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to sas_runner.py. Leave blank to use the bundled runner."
+        },
+        "sasRunner.results": {
+          "type": "string",
+          "enum": [
+            "TEXT",
+            "HTML"
+          ],
+          "default": "TEXT",
+          "description": "SAS result format requested from SASPy."
+        },
+        "sasRunner.failOnWarning": {
+          "type": "boolean",
+          "default": false,
+          "description": "Treat SAS WARNING lines as a failed run."
+        },
+        "sasRunner.autoSaveBeforeRun": {
+          "type": "boolean",
+          "default": true,
+          "description": "Save the active SAS file before running it."
+        },
+        "sasRunner.extraArgs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "description": "Additional arguments passed to sas_runner.py."
+        }
+      }
+    },
+    "problemMatchers": [
+      {
+        "name": "sas-runner-log",
+        "owner": "sas",
+        "fileLocation": [
+          "absolute"
+        ],
+        "pattern": {
+          "regexp": "^(ERROR|WARNING):\\s+(.*)$",
+          "severity": 1,
+          "message": 2
+        }
+      }
+    ]
+  },
+  "devDependencies": {}
+}

@@ -1,0 +1,9 @@
+.vscode/**
+.claude/**
+node_modules/**
+scripts/**
+*.vsix
+tsconfig.json
+**/*.map
+AGENTS.md
+CLAUDE.md
