@@ -1,24 +1,16 @@
-# Shared SAS Runner
+# Shared SAS runner
 
-This folder is the reusable execution core for VS Code, Claude Code, Codex, and
-other tools.
+python/sas_runner.py is the only SAS execution/log-analysis core. The CLI and VS Code call it with isolated Python (-I), strict UTF-8 stdin, and bounded execution. Python 3.10+ is required; actual tested versions are recorded in docs/VERIFICATION.md.
 
-## Check Setup
+~~~powershell
+python python/sas_runner.py doctor --json --cfgname YOUR_CONFIG
+python python/sas_runner.py run programs/example.sas --json --cfgname YOUR_CONFIG
+~~~
 
-```bash
-python python/sas_runner.py doctor
-python python/sas_runner.py doctor --json
-```
+The direct entry point also launches isolated Python, preserving its exit status on Windows. Windows Job Objects tie local children to this invocation; remote SAS termination is not implied by local process termination.
 
-## Run SAS
+JSON retains ok/source/issues/error_count/warning_count/log/listing and error/hint for failures. New fields include schema_version=1, run_id, input_sha256, sas_syscc, sas_ok, cleanup, failure_stage, timed_out. source positions are deliberately not inferred from log line numbers.
 
-```bash
-python python/sas_runner.py run programs/example.sas --json
-echo "proc means data=sashelp.class; run;" | python python/sas_runner.py run - --json
-```
+run: 0=success, 1=SAS failure, 2=runner failure. doctor: non-strict 0 even when prerequisites are missing; strict 1 for missing prerequisites; 2 for runner failure. Help is plain text. Controlled argument/read/decode/setup failures produce one JSON object. Hard OS failure may prevent Python from emitting JSON; the caller must classify that as a protocol failure.
 
-With `--json`, stdout contains only the JSON payload; SASPy connection
-messages go to stderr.
-
-The runner expects SASPy to be configured for SAS OnDemand for Academics or
-another SAS 9.4 compatible target. It does not store SAS credentials.
+See docs/USER_GUIDE.md and docs/SASPY_ONDEMAND_SETUP.md for supported configurations and trust boundaries.

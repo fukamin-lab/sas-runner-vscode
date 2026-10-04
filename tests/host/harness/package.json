@@ -1,0 +1,7 @@
+{
+  "name": "sas-runner-verification-harness",
+  "publisher": "local-tests",
+  "version": "0.0.0",
+  "engines": { "vscode": "^1.95.0" },
+  "capabilities": { "untrustedWorkspaces": { "supported": true } }
+}

@@ -1,109 +1,18 @@
-# Architecture
+# SAS Runner architecture
 
-## Goal
+- python/sas_runner.py owns source decoding, safe configuration selection, doctor, SASPy session lifecycle, diagnostic parsing, SYSCC and JSON/exit contracts.
+- src/shared/environment.js resolves the common child environment and Python candidates.
+- src/shared/runSasProcess.js owns spawning, UTF-8 transport, byte/time limits, cancellation and settlement. It never implements SAS itself.
+- src/shared/protocol.js validates result types, issue counts and exit status. Empty/noisy/partial output is failure.
+- bin/sas-runner.js provides the CLI over the same process layer.
+- src/extension.js only registers commands; runController.js owns window state, snapshots, bounded memory and standard VS Code UI.
 
-Avoid double development between VS Code, Claude Code, Codex, and future
-agentic IDEs.
+Each job opens and closes one independent SAS session. A window reserves a single operation before any asynchronous save/confirmation. Editing/closing a document clears its diagnostics and invalidates in-flight source correspondence. Switching tabs does not change the execution target.
 
-The durable contract is the Python runner:
+Windows: Python owns a kill-on-close Job Object, so Java children cannot silently survive normal Python exit. Node stops only the PID tree it started, with a bounded taskkill request. A stopped local process is never evidence of a stopped remote SAS job. The Java process handle is captured before endsas, since SASPy can swallow errors and clear its handle. Full success requires endsas to return and the captured process to report exit code 0; remote termination is not independently verified. Cleanup errors invalidate full success while preserving the SAS result.
 
-```bash
-python python/sas_runner.py doctor --json
-python python/sas_runner.py run path/to/program.sas --json
-echo "proc print data=sashelp.class; run;" | python python/sas_runner.py run - --json
-```
+Trust: execution and doctor reject untrusted workspaces at the command boundary. Remote/virtual/unsupported desktop platforms are rejected. Python isolated mode excludes CWD/PYTHONPATH/user site. Literal configuration inspection does not execute configuration code. cfgfile is explicitly supplied to SASPy after inspection.
 
-Anything that can run a shell command can integrate with this project.
+Results: strict TEXT log plus SAS SYSCC; English/Japanese and numbered diagnostics. HTML listing is inert plaintext. Raw strings are never cleaned or filtered. Memory history is limited to three results; transport to 16 MiB total stdout/stderr and input to 8 MiB. UI summary truncation is explicit and links to full retained content.
 
-With `--json`, stdout carries only the JSON payload; SASPy connection chatter
-is routed to stderr. The runner also forces UTF-8 on stdout/stderr so JSON
-survives Windows locale code pages (e.g. cp932).
-
-## Boundaries
-
-| Layer | Owns | Does Not Own |
-|---|---|---|
-| `python/sas_runner.py` | SASPy session, SAS submit, log parsing, JSON result contract | VS Code UI |
-| VS Code extension | Commands, compact output panel rendering, diagnostics | SAS execution rules |
-| Claude Code / Codex | Calling the runner and reading JSON (see `AGENTS.md`) | Duplicate SAS execution implementation |
-
-## JSON Contract
-
-Successful or failed SAS submissions return:
-
-```json
-{
-  "ok": false,
-  "source": "/path/to/program.sas",
-  "issues": [
-    {
-      "severity": "ERROR",
-      "message": "Example SAS error"
-    }
-  ],
-  "error_count": 1,
-  "warning_count": 0,
-  "log": "...",
-  "listing": "..."
-}
-```
-
-Runner failures return:
-
-```json
-{
-  "ok": false,
-  "source": "/path/to/program.sas",
-  "error": "saspy import failed: ...",
-  "hint": "Install saspy and configure SAS OnDemand for Academics before running SAS code."
-}
-```
-
-## Extension Points
-
-Likely next additions:
-
-- More precise SAS log-to-line mapping.
-- Workspace task provider for `.sas` files.
-- A data upload helper for SAS OnDemand.
-- Macro library path conventions.
-- A test command that runs every `.sas` file under `tests/`.
-- A webview for HTML ODS output.
-- SecretStorage-backed setup assistant, if we decide not to rely solely on `_authinfo`.
-
-## Extension Module Layout
-
-| Module | Purpose |
-|---|---|
-| `src/extension.js` | Registers commands and coordinates VS Code UI actions. |
-| `src/settings.js` | Reads extension settings and resolves workspace CWD. |
-| `src/diagnostics.js` | Converts runner issues into VS Code diagnostics. |
-| `src/shared/runSasProcess.js` | Spawns Python (file or stdin code) and parses the JSON payload. |
-| `src/shared/outputFormatter.js` | Produces compact, readable Output panel text. |
-
-Selection runs are piped to the runner via stdin (`run -`); no temp files are
-created.
-
-## User Documentation
-
-End-user setup and usage steps live in `docs/USER_GUIDE.md`. Keep this
-architecture document focused on design boundaries and integration contracts.
-
-## Agent Integration
-
-Claude Code and Codex read `AGENTS.md` at the repo root (Claude Code via the
-`CLAUDE.md` import). Both use the runner as a black-box command:
-
-```bash
-node bin/sas-runner.js run programs/example.sas --json
-```
-
-Then parse:
-
-- `ok`
-- `issues`
-- `log`
-- `listing`
-
-No VS Code API should be required. Claude Code additionally ships a
-`/run-sas` skill in `.claude/skills/run-sas/`.
+Offline tests use fake SASPy or OS child processes and are separate from real SAS tests. Extension Host tests load the VSIX installation in isolated profiles. No runtime dependencies, telemetry, external dashboard, permanent session, AI provider or automatic upload is added.

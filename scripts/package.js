@@ -1,0 +1,11 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { childEnvironment } = require('../src/shared/environment');
+const manifest = require('../package.json');
+fs.mkdirSync('dist', { recursive: true });
+const env = childEnvironment();
+env.PATH = path.dirname(process.execPath) + path.delimiter + env.PATH;
+const output = path.join('dist', manifest.name + '-' + manifest.version + '.vsix');
+const result = spawnSync(process.execPath, [require.resolve('@vscode/vsce/vsce'), 'package', '--no-dependencies', '--out', output], { stdio: 'inherit', env });
+process.exitCode = result.status === 0 ? 0 : 1;

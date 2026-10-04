@@ -1,8 +1,8 @@
 {
   "name": "sas-runner-vscode",
   "displayName": "SAS Runner",
-  "description": "Run SAS files and selections through a shared SASPy-based runner.",
-  "version": "0.3.0",
+  "description": "共有SASPy runnerからSASを実行し、元ログ・結果・停止状態を確認します。",
+  "version": "0.4.0",
   "publisher": "local-dev",
   "license": "MIT",
   "engines": {
@@ -22,9 +22,10 @@
   "scripts": {
     "compile": "node scripts/check-js.js",
     "test": "node scripts/test.js",
-    "package": "npx --yes @vscode/vsce package --allow-missing-repository",
-    "vscode:prepublish": "npm run compile",
-    "check": "npm run compile && npm test && node bin/sas-runner.js doctor --json"
+    "test:extension": "node scripts/test-extension.js",
+    "package": "node scripts/package.js",
+    "vscode:prepublish": "node scripts/check-js.js",
+    "check": "node scripts/check.js"
   },
   "contributes": {
     "languages": [
@@ -43,17 +44,40 @@
     "commands": [
       {
         "command": "sasRunner.runFile",
-        "title": "SAS Runner: Run Current File",
-        "category": "SAS Runner"
+        "title": "ファイルを実行 (Run Current File)",
+        "category": "SAS Runner",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "sasRunner.runSelection",
-        "title": "SAS Runner: Run Selection",
-        "category": "SAS Runner"
+        "title": "選択範囲を実行 (Run Selection)",
+        "category": "SAS Runner",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "sasRunner.doctor",
-        "title": "SAS Runner: Check Setup",
+        "title": "設定を確認 (Check Setup)",
+        "category": "SAS Runner",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "sasRunner.stop",
+        "title": "停止 (Stop)",
+        "category": "SAS Runner"
+      },
+      {
+        "command": "sasRunner.showLog",
+        "title": "元ログを開く (Show Log)",
+        "category": "SAS Runner"
+      },
+      {
+        "command": "sasRunner.showResults",
+        "title": "結果を開く (Show Results)",
+        "category": "SAS Runner"
+      },
+      {
+        "command": "sasRunner.openSettings",
+        "title": "設定を開く (Open Settings)",
         "category": "SAS Runner"
       }
     ],
@@ -61,19 +85,19 @@
       "editor/context": [
         {
           "command": "sasRunner.runSelection",
-          "when": "editorLangId == sas && editorHasSelection",
+          "when": "editorLangId == sas && editorHasSelection && isWorkspaceTrusted",
           "group": "navigation@10"
         },
         {
           "command": "sasRunner.runFile",
-          "when": "editorLangId == sas",
+          "when": "editorLangId == sas && isWorkspaceTrusted",
           "group": "navigation@11"
         }
       ],
       "editor/title/run": [
         {
           "command": "sasRunner.runFile",
-          "when": "editorLangId == sas",
+          "when": "editorLangId == sas && isWorkspaceTrusted",
           "group": "navigation@10"
         }
       ]
@@ -84,12 +108,14 @@
         "sasRunner.pythonPath": {
           "type": "string",
           "default": "python",
-          "description": "Python executable used to run the shared SAS runner."
+          "description": "Python executable used to run the shared SAS runner.",
+          "scope": "resource"
         },
         "sasRunner.runnerPath": {
           "type": "string",
           "default": "",
-          "description": "Optional path to sas_runner.py. Leave blank to use the bundled runner."
+          "description": "Optional path to sas_runner.py. Leave blank to use the bundled runner.",
+          "scope": "resource"
         },
         "sasRunner.results": {
           "type": "string",
@@ -98,17 +124,20 @@
             "HTML"
           ],
           "default": "TEXT",
-          "description": "SAS result format requested from SASPy."
+          "description": "SAS result format requested from SASPy.",
+          "scope": "resource"
         },
         "sasRunner.failOnWarning": {
           "type": "boolean",
           "default": false,
-          "description": "Treat SAS WARNING lines as a failed run."
+          "description": "Treat SAS WARNING lines as a failed run.",
+          "scope": "resource"
         },
         "sasRunner.autoSaveBeforeRun": {
           "type": "boolean",
           "default": true,
-          "description": "Save the active SAS file before running it."
+          "description": "実行前に保存します。falseのときdirty fileの実行を拒否します。",
+          "scope": "resource"
         },
         "sasRunner.extraArgs": {
           "type": "array",
@@ -116,24 +145,63 @@
           "items": {
             "type": "string"
           },
-          "description": "Additional arguments passed to sas_runner.py."
+          "description": "互換用の追加引数: --cfgname、--cfgfile、--encoding、--submit-timeoutのみ。専用設定と重複指定はできません。",
+          "scope": "resource"
+        },
+        "sasRunner.cfgname": {
+          "type": "string",
+          "default": "",
+          "description": "SASPy設定名。複数の設定がある場合は必須です。",
+          "scope": "resource"
+        },
+        "sasRunner.cfgfile": {
+          "type": "string",
+          "default": "",
+          "description": "信頼できるSASPy設定fileの絶対path。Pythonコードとして読み込まれます。",
+          "scope": "resource"
+        },
+        "sasRunner.encoding": {
+          "type": "string",
+          "default": "utf-8",
+          "description": "SAS fileの文字コード。例: utf-8、cp932。stdinはUTF-8固定。",
+          "scope": "resource"
+        },
+        "sasRunner.timeoutSeconds": {
+          "type": "number",
+          "default": 180,
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "接続・実行・後始末全体の時間上限（秒）。停止後のリモート状態は別途確認が必要です。",
+          "scope": "resource"
         }
       }
-    },
-    "problemMatchers": [
-      {
-        "name": "sas-runner-log",
-        "owner": "sas",
-        "fileLocation": [
-          "absolute"
-        ],
-        "pattern": {
-          "regexp": "^(ERROR|WARNING):\\s+(.*)$",
-          "severity": 1,
-          "message": 2
-        }
-      }
-    ]
+    }
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@vscode/vsce": "4.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fukamin-lab/sas-runner-vscode.git"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "SAS実行と設定確認には信頼が必要です。過去のログ表示のみ利用できます。",
+      "restrictedConfigurations": [
+        "sasRunner.pythonPath",
+        "sasRunner.runnerPath",
+        "sasRunner.cfgfile",
+        "sasRunner.cfgname",
+        "sasRunner.extraArgs"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "ローカルfileだけを実行します。"
+    }
+  }
 }
